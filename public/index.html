@@ -375,23 +375,7 @@ $('copy').onclick = async () => {
 // ===================== 配達ルート =====================
 let routeLine = null, meDot = null, lastRoute = null;
 
-function decodePolyline(str){
-  const pts = []; let i = 0, lat = 0, lng = 0;
-  while(i < str.length){
-    for(const k of [0,1]){
-      let b, shift = 0, res = 0;
-      do{ b = str.charCodeAt(i++) - 63; res |= (b & 31) << shift; shift += 5; }while(b >= 32);
-      const d = (res & 1) ? ~(res >> 1) : (res >> 1);
-      if(k === 0) lat += d; else lng += d;
-    }
-    pts.push({lat: lat/1e5, lng: lng/1e5});
-  }
-  return pts;
-}
-const fmtMin = s => { const m = Math.round(s/60); return m < 60 ? `${m}分` : `${Math.floor(m/60)}時間${m%60}分`; };
 const fmtKm = m => m < 1000 ? `${m}m` : `${(m/1000).toFixed(1)}km`;
-const secs = d => parseInt(String(d||'0').replace('s',''), 10) || 0;
-const dist2 = (a, b) => (a.lat-b.lat)**2 + ((a.lng-b.lng)*Math.cos(a.lat*Math.PI/180))**2;
 
 function clearRoute(){
   routeLine?.setMap(null); routeLine = null;
@@ -410,49 +394,79 @@ function getHere(){
   });
 }
 
-async function makeRoute(here){
-  const roundTrip = $('roundTrip').checked;
-  const stops = pins.slice();
-  if(stops.length > (roundTrip ? 25 : 26)) throw new Error('toomany');
-  // 戻らない場合は、いちばん遠いピンを最後にして、残りの順番を Google に決めてもらう
-  let last = null, mids = stops;
-  if(!roundTrip){
-    last = stops.reduce((a, b) => dist2(here, b.data) > dist2(here, a.data) ? b : a);
-    mids = stops.filter(p => p !== last);
-  }
-  const dest = roundTrip ? here : last.data;
-  const res = await fetch('/api/route', {
-    method:'POST', headers:{'content-type':'application/json'},
-    body: JSON.stringify({origin: here, destination: {lat: dest.lat, lng: dest.lng}, stops: mids.map(p => ({lat:p.data.lat, lng:p.data.lng}))})
-  });
-  const j = await res.json().catch(() => ({}));
-  if(!res.ok || !j.routes?.length) throw Object.assign(new Error('api'), {detail: j});
-  const r = j.routes[0];
-  const idx = r.optimizedIntermediateWaypointIndex?.length ? r.optimizedIntermediateWaypointIndex : mids.map((_, i) => i);
-  const order = idx.map(i => mids[i]);
-  if(last) order.push(last);
-  return {order, route: r, roundTrip, here};
+// 2点のあいだの直線距離（メートル）
+function meters(a, b){
+  const R = 6371000, rad = x => x * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const s = Math.sin(dLat/2)**2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(s));
 }
 
-function showRoute({order, route, roundTrip, here}){
+// 回る順番を決める：近い順に並べて、遠回りになっている区間を入れ替えて短くする
+function bestOrder(here, stops, roundTrip){
+  const pts = [here, ...stops.map(p => p.data)];
+  const n = pts.length;
+  const D = pts.map(a => pts.map(b => meters(a, b)));
+  // ① いちばん近いところへ順番に行く
+  let tour = [0]; const left = new Set(stops.map((_, i) => i + 1));
+  while(left.size){
+    const cur = tour[tour.length - 1]; let best = null;
+    for(const j of left) if(best === null || D[cur][j] < D[cur][best]) best = j;
+    tour.push(best); left.delete(best);
+  }
+  // ② 2本の区間を入れ替えて短くなるなら入れ替える（交差をなくす）
+  const len = t => { let s = 0; for(let i = 0; i < t.length - 1; i++) s += D[t[i]][t[i+1]]; if(roundTrip) s += D[t[t.length-1]][0]; return s; };
+  let improved = true, guard = 0;
+  while(improved && guard++ < 200){
+    improved = false;
+    for(let i = 1; i < n - 1; i++){
+      for(let k = i + 1; k < n; k++){
+        const a = tour[i-1], b = tour[i], c = tour[k];
+        const d = k + 1 < n ? tour[k+1] : (roundTrip ? 0 : null);
+        const before = D[a][b] + (d === null ? 0 : D[c][d]);
+        const after  = D[a][c] + (d === null ? 0 : D[b][d]);
+        if(after < before - 0.5){
+          tour = tour.slice(0, i).concat(tour.slice(i, k + 1).reverse(), tour.slice(k + 1));
+          improved = true;
+        }
+      }
+    }
+  }
+  const order = tour.slice(1).map(i => stops[i - 1]);
+  const legs = []; let prev = here;
+  for(const p of order){ legs.push(meters(prev, p.data)); prev = p.data; }
+  if(roundTrip) legs.push(meters(prev, here));
+  return {order, legs, total: len(tour)};
+}
+
+function makeRoute(here){
+  const roundTrip = $('roundTrip').checked;
+  return {...bestOrder(here, pins.slice(), roundTrip), roundTrip, here};
+}
+
+function showRoute({order, legs, total, roundTrip, here}){
   clearRoute();
   lastRoute = {order, here, roundTrip};
   document.body.classList.add('delivering');
   closeSheet();
   order.forEach((p, i) => p.setNum(i + 1));
   meDot = new MeOverlay(new google.maps.LatLng(here.lat, here.lng));
-  const path = decodePolyline(route.polyline?.encodedPolyline || '');
+  const path = [here, ...order.map(p => p.data)];
+  if(roundTrip) path.push(here);
+  // 直線でつなぐので、点線にして「道順ではない」とわかるようにする
   routeLine = new google.maps.Polyline({
-    map, path, strokeColor:'#2b2f7a', strokeOpacity:.85, strokeWeight:6, zIndex:1,
-    icons:[{icon:{path:google.maps.SymbolPath.FORWARD_OPEN_ARROW, scale:2.4, strokeColor:'#fbe6b4', strokeWeight:2}, offset:'40px', repeat:'90px'}]
+    map, path, strokeOpacity:0, zIndex:1,
+    icons:[
+      {icon:{path:'M 0,-1 0,1', strokeOpacity:.85, strokeColor:'#2b2f7a', strokeWeight:5, scale:3}, offset:'0', repeat:'16px'},
+      {icon:{path:google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale:3.2, strokeColor:'#2b2f7a', fillColor:'#fbe6b4', fillOpacity:1, strokeWeight:2}, offset:'50%'}
+    ]
   });
   const b = new google.maps.LatLngBounds();
-  (path.length ? path : order.map(p => p.data)).forEach(pt => b.extend(pt));
-  b.extend(here);
-  map.fitBounds(b, {top:150, bottom:Math.round(innerHeight*0.5)+20, left:40, right:60});
+  path.forEach(pt => b.extend(pt));
+  if(path.length > 1) map.fitBounds(b, {top:150, bottom:Math.round(innerHeight*0.5)+20, left:40, right:60});
+  else map.panTo(here);
 
-  $('routeSum').textContent = `${fmtKm(route.distanceMeters||0)}・約${fmtMin(secs(route.duration))}`;
-  const legs = route.legs || [];
+  $('routeSum').textContent = `直線で${fmtKm(Math.round(total))}`;
   const list = $('routeList'); list.innerHTML = '';
   const li0 = document.createElement('li'); li0.className = 'start';
   li0.innerHTML = '<span class="n">●</span><span class="t">現在地から出発</span><small></small>';
@@ -460,19 +474,18 @@ function showRoute({order, route, roundTrip, here}){
   list.appendChild(li0);
   order.forEach((p, i) => {
     const li = document.createElement('li');
-    const leg = legs[i];
-    li.innerHTML = `<span class="n">${i+1}</span><span class="t"></span><small>${leg ? `${fmtMin(secs(leg.duration))}<br>${fmtKm(leg.distanceMeters||0)}` : ''}</small>`;
+    li.innerHTML = `<span class="n">${i+1}</span><span class="t"></span><small>${fmtKm(Math.round(legs[i]))}</small>`;
     li.querySelector('.t').textContent = p.data.address;
     li.onclick = () => { map.panTo(p.pos); if(map.getZoom() < 17) map.setZoom(17); };
     list.appendChild(li);
   });
   if(roundTrip){
-    const leg = legs[order.length];
     const li = document.createElement('li'); li.className = 'start';
-    li.innerHTML = `<span class="n">●</span><span class="t">現在地に戻る</span><small>${leg ? `${fmtMin(secs(leg.duration))}<br>${fmtKm(leg.distanceMeters||0)}` : ''}</small>`;
+    li.innerHTML = `<span class="n">●</span><span class="t">現在地に戻る</span><small>${fmtKm(Math.round(legs[order.length]))}</small>`;
+    li.onclick = () => map.panTo(here);
     list.appendChild(li);
   }
-  // Googleマップのナビ用リンク（経由地はスマホだと9か所まで）
+  // Googleマップのナビ用リンク（実際の道順は Google マップが決める。経由地はスマホだと9か所まで）
   const ll = d => `${d.lat},${d.lng}`;
   const dest = roundTrip ? here : order[order.length-1].data;
   const way = (roundTrip ? order : order.slice(0, -1)).map(p => ll(p.data));
@@ -491,15 +504,12 @@ async function startDelivery(){
   btn.disabled = true; $('deliverLabel').textContent = '現在地を取得中…';
   try{
     const here = await getHere();
-    $('deliverLabel').textContent = 'ルートを計算中…';
-    showRoute(await makeRoute(here));
+    showRoute(makeRoute(here));
   }catch(e){
     console.error(e, e.detail);
     if(e.code === 1) toast('位置情報の使用を「許可」してください');
     else if(e.code) toast('現在地が取得できませんでした');
     else if(e.message === 'nogeo') toast('このブラウザでは現在地が使えません');
-    else if(e.message === 'toomany') toast('一度に回れるのは25か所までです');
-    else if(e.detail?.error?.status === 'PERMISSION_DENIED') toast('Routes API を有効にしてください');
     else toast('ルートが作れませんでした');
   }finally{
     btn.disabled = false; $('deliverLabel').textContent = '配達する';
@@ -507,9 +517,9 @@ async function startDelivery(){
 }
 $('deliver').onclick = startDelivery;
 $('routeEnd').onclick = clearRoute;
-$('roundTrip').onchange = async () => {
+$('roundTrip').onchange = () => {
   if(!lastRoute) return;
-  try{ showRoute(await makeRoute(lastRoute.here)); }catch(e){ console.error(e); toast('ルートが作れませんでした'); }
+  showRoute(makeRoute(lastRoute.here));
 };
 
 $('cpinSvg').innerHTML = PIN_SVG;
