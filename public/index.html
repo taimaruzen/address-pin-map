@@ -397,7 +397,10 @@ function select(pin){
   current = pin;
   const {address, lat, lng} = pin.data;
   $('addr').textContent = address;
-  $('ll').textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  $('ll').textContent = pin.data.approx
+    ? '⚠ ピンの場所はだいたいです。「位置を直す」で合わせてください'
+    : `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  $('ll').style.color = pin.data.approx ? 'var(--coral-d)' : '';
   $('open').href = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
   updateCount();
   $('sheet').classList.add('show');
@@ -427,15 +430,21 @@ $('form').addEventListener('submit', e => {
     }
     const r = results[0];
     const pos = r.geometry.location;
+    // 番地までぴったり見つからなかったら、入力した住所をそのまま使う（ピンはだいたいの場所）
+    const exact = !r.partial_match && ['ROOFTOP', 'RANGE_INTERPOLATED'].includes(r.geometry.location_type);
     const data = {
-      address: r.formatted_address.replace(/^日本、\s*/, '').replace(/^〒\d{3}-\d{4}\s*/, ''),
+      address: exact
+        ? r.formatted_address.replace(/^日本、\s*/, '').replace(/^〒\d{3}-\d{4}\s*/, '')
+        : $('q').value.trim().replace(/\s+/g, ' '),
       lat: pos.lat(), lng: pos.lng(),
       createdAt: Date.now()
     };
+    if(!exact) data.approx = true;
     const pin = addPin(data);
     savePins();
-    if(r.geometry.viewport && r.geometry.location_type === 'APPROXIMATE') map.fitBounds(r.geometry.viewport);
-    else map.setZoom(Math.max(map.getZoom(), 18));
+    map.panTo(pos);
+    map.setZoom(Math.max(map.getZoom(), 18));
+    if(!exact) setTimeout(() => toast('番地まで見つからなかったので、近くにピンを立てました'), 400);
     setTimeout(() => select(pin), 30);
     $('q').blur();
   });
@@ -705,6 +714,7 @@ $('moveOk').onclick = () => {
   editing.pos = c;
   editing.data.lat = c.lat();
   editing.data.lng = c.lng();
+  delete editing.data.approx;
   editing.draw();
   savePins();
   endEdit();
