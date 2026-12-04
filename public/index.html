@@ -126,6 +126,18 @@ const MAP_STYLE = [
   {featureType:'water',elementType:'labels.text.fill',stylers:[{color:'#2b2f7a'}]}
 ];
 
+// 寄ったとき（17以上）は、お店・会社・建物の名前を出す
+const DETAIL_STYLE = MAP_STYLE.concat([
+  {featureType:'poi',stylers:[{visibility:'on'}]},
+  {featureType:'poi',elementType:'geometry',stylers:[{visibility:'off'}]},
+  {featureType:'poi',elementType:'labels.text.fill',stylers:[{color:'#2b2f7a'}]},
+  {featureType:'poi',elementType:'labels.text.stroke',stylers:[{color:'#fff6df'},{weight:3}]},
+  {featureType:'poi.park',elementType:'geometry',stylers:[{visibility:'on'},{color:'#cfe8cf'}]},
+  {featureType:'road.local',elementType:'labels',stylers:[{visibility:'on'}]},
+  {featureType:'transit.station',elementType:'labels.icon',stylers:[{visibility:'on'}]}
+]);
+const DETAIL_ZOOM = 17;
+
 const PIN_SVG = `<svg width="44" height="56" viewBox="0 0 44 56"><path d="M22 54S41 35.5 41 21A19 19 0 0 0 3 21c0 14.5 19 33 19 33Z" fill="#ef5a4c" stroke="#2b2f7a" stroke-width="3"/><circle cx="22" cy="21" r="7.5" fill="#fff6df" stroke="#2b2f7a" stroke-width="3"/></svg>`;
 
 let map, geocoder, PinOverlay;
@@ -155,6 +167,12 @@ window.initMap = function(){
     gestureHandling:'greedy', clickableIcons:false, backgroundColor:'#fbf0d4'
   });
   geocoder = new google.maps.Geocoder();
+
+  let detail = false;
+  map.addListener('zoom_changed', () => {
+    const d = map.getZoom() >= DETAIL_ZOOM;
+    if(d !== detail){ detail = d; map.setOptions({styles: d ? DETAIL_STYLE : MAP_STYLE}); }
+  });
 
   // 自作のピン（HTMLなので色や動きを自由に変えられる）
   PinOverlay = class extends google.maps.OverlayView{
