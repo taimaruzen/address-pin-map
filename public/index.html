@@ -58,6 +58,20 @@ form.search button[disabled]{opacity:.6;cursor:default}
 @keyframes drop{0%{transform:translateY(-140px) scaleY(1.1);opacity:0}60%{transform:translateY(0) scaleY(.85);opacity:1}80%{transform:translateY(-6px) scaleY(1.03)}100%{transform:none}}
 @keyframes shadow{0%{transform:scale(.2);opacity:0}100%{transform:none;opacity:1}}
 
+/* ---------- 位置を直すモード ---------- */
+.center-pin{position:fixed;left:50%;top:50%;width:44px;height:56px;transform:translate(-50%,-100%);pointer-events:none;z-index:4;display:none;transition:transform .15s}
+.center-pin .shadow{position:absolute;left:50%;bottom:-5px;width:18px;height:6px;margin-left:-9px;border-radius:50%;background:rgba(20,21,43,.28);transition:.15s}
+.center-pin.lift{transform:translate(-50%,calc(-100% - 14px))}
+.center-pin.lift .shadow{transform:translateY(14px) scale(.7);opacity:.6}
+.editbar{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translate(-50%,140%);width:min(560px,calc(100% - 28px));background:var(--ink);color:var(--cream);border-radius:22px;box-shadow:var(--lift);padding:14px 16px;z-index:6;transition:transform .35s cubic-bezier(.2,1.3,.4,1)}
+.editbar p{font-weight:700;font-size:14px;margin-bottom:10px;text-align:center}
+.editbar .actions{margin:0;justify-content:center}
+.editbar .btn.ok{background:var(--coral);color:#fff;border-color:var(--coral);box-shadow:0 3px 0 var(--coral-d)}
+body.editing .center-pin{display:block}
+body.editing .editbar{transform:translate(-50%,0)}
+body.editing .top,body.editing .sheet{opacity:0;pointer-events:none}
+.top,.sheet{transition:transform .35s cubic-bezier(.2,1.3,.4,1),opacity .2s}
+
 /* ---------- お知らせ ---------- */
 .toast{position:fixed;left:50%;top:calc(max(14px,env(safe-area-inset-top)) + 110px);transform:translate(-50%,-10px);background:var(--night);color:var(--cream);font-weight:700;font-size:14px;padding:10px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:.25s;z-index:9;max-width:calc(100% - 28px);text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}
@@ -90,8 +104,18 @@ form.search button[disabled]{opacity:.6;cursor:default}
   <div class="actions">
     <a class="btn" id="open" target="_blank" rel="noopener">Googleマップで開く</a>
     <button class="btn" id="copy">住所をコピー</button>
+    <button class="btn" id="move">位置を直す</button>
     <button class="btn del" id="del">このピンを消す</button>
     <button class="btn ghost" id="clear">全部消す<span class="count" id="count">1</span></button>
+  </div>
+</div>
+
+<div class="center-pin" id="cpin"><div class="shadow"></div><div id="cpinSvg"></div></div>
+<div class="editbar" id="editbar">
+  <p>地図を動かして、ピンの先を正しい場所に合わせてください</p>
+  <div class="actions">
+    <button class="btn" id="moveCancel">やめる</button>
+    <button class="btn ok" id="moveOk">ここに決定</button>
   </div>
 </div>
 
@@ -144,6 +168,7 @@ const PIN_SVG = `<svg width="44" height="56" viewBox="0 0 44 56"><path d="M22 54
 
 let map, geocoder, PinOverlay;
 const pins = [];
+let editing = null;
 let current = null;
 
 function toast(msg){
@@ -170,6 +195,9 @@ window.initMap = function(){
   });
   geocoder = new google.maps.Geocoder();
 
+  map.addListener('dragstart', () => $('cpin').classList.add('lift'));
+  map.addListener('idle', () => $('cpin').classList.remove('lift'));
+
   let detail = false;
   map.addListener('zoom_changed', () => {
     const d = map.getZoom() >= DETAIL_ZOOM;
@@ -183,7 +211,7 @@ window.initMap = function(){
       this.el = document.createElement('div');
       this.el.className = 'pin';
       this.el.innerHTML = `<div class="shadow"></div><div class="body">${PIN_SVG}</div>`;
-      this.el.addEventListener('click', e => { e.stopPropagation(); select(this); });
+      this.el.addEventListener('click', e => { e.stopPropagation(); if(!editing) select(this); });
       this.getPanes().overlayMouseTarget.appendChild(this.el);
     }
     draw(){
@@ -277,6 +305,33 @@ $('copy').onclick = async () => {
   try{ await navigator.clipboard.writeText(current.data.address); toast('コピーしました'); }
   catch{ toast('コピーできませんでした'); }
 };
+$('cpinSvg').innerHTML = PIN_SVG;
+function endEdit(){
+  editing.el.style.display = '';
+  document.body.classList.remove('editing');
+  const pin = editing; editing = null;
+  select(pin);
+}
+$('move').onclick = () => {
+  if(!current) return;
+  editing = current;
+  editing.el.style.display = 'none';
+  map.panTo(editing.pos);
+  if(map.getZoom() < 18) map.setZoom(18);
+  document.body.classList.add('editing');
+};
+$('moveCancel').onclick = endEdit;
+$('moveOk').onclick = () => {
+  const c = map.getCenter();
+  editing.pos = c;
+  editing.data.lat = c.lat();
+  editing.data.lng = c.lng();
+  editing.draw();
+  savePins();
+  endEdit();
+  toast('ピンの位置を直しました');
+};
+
 $('del').onclick = () => {
   if(!current) return;
   current.setMap(null);
