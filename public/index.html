@@ -86,6 +86,15 @@ body.sheet-open .bottombar,body.editing .bottombar,body.delivering .bottombar,bo
 .pin .num{position:absolute;top:-8px;right:-10px;min-width:24px;height:24px;padding:0 6px;border-radius:999px;background:var(--ink);color:var(--cream);font:13px/24px "Dela Gothic One",sans-serif;text-align:center;border:2px solid var(--paper);display:none;animation:pop .3s cubic-bezier(.3,1.6,.5,1) both}
 .pin.numbered .num{display:block}
 .pin.numbered .body{filter:none;transform:none}
+.pin .tip{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);width:max-content;max-width:min(300px,80vw);background:var(--paper);color:var(--ink);border:2.5px solid var(--ink);border-radius:16px;box-shadow:var(--lift);padding:10px 12px;display:none;cursor:default;animation:pop .25s cubic-bezier(.3,1.6,.5,1) both;transform-origin:50% 100%}
+.pin .tip::after{content:"";position:absolute;left:50%;top:100%;margin-left:-8px;border:8px solid transparent;border-top-color:var(--ink)}
+.pin.tip-on .tip{display:block}
+.pin.tip-on{z-index:200 !important}
+.pin .tip b{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.4;word-break:break-word}
+.pin .tip b i{flex:none;font-style:normal;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--cream);font:12px/22px "Dela Gothic One",sans-serif;text-align:center}
+.pin .tip .tipact{display:flex;gap:6px;margin-top:8px}
+.pin .tip .tipact a,.pin .tip .tipact button{font:700 12.5px "Zen Maru Gothic",sans-serif;border:2px solid var(--ink);border-radius:999px;padding:5px 10px;background:var(--cream);color:var(--ink);text-decoration:none;cursor:pointer}
+.pin .tip .tipact a.go{background:var(--coral);border-color:var(--coral);color:#fff}
 @keyframes pop{0%{transform:scale(0)}100%{transform:none}}
 .me{position:absolute;width:22px;height:22px;transform:translate(-50%,-50%);border-radius:50%;background:var(--sky);border:4px solid var(--ink);box-shadow:0 0 0 8px rgba(43,47,122,.15)}
 .route{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translate(-50%,140%);width:min(560px,calc(100% - 28px));max-height:52vh;display:flex;flex-direction:column;background:var(--paper);border:2.5px solid var(--ink);border-radius:22px;box-shadow:var(--lift);z-index:6;transition:transform .35s cubic-bezier(.2,1.3,.4,1)}
@@ -292,6 +301,7 @@ window.initMap = function(){
   });
   geocoder = new google.maps.Geocoder();
 
+  map.addListener('click', hideTip);
   map.addListener('dragstart', () => $('cpin').classList.add('lift'));
   map.addListener('idle', () => $('cpin').classList.remove('lift'));
 
@@ -307,9 +317,10 @@ window.initMap = function(){
     onAdd(){
       this.el = document.createElement('div');
       this.el.className = 'pin';
-      this.el.innerHTML = `<div class="shadow"></div><div class="body">${PIN_SVG}</div><div class="num"></div>`;
+      this.el.innerHTML = `<div class="shadow"></div><div class="body">${PIN_SVG}</div><div class="num"></div><div class="tip"></div>`;
+      this.el.querySelector('.tip').addEventListener('click', e => e.stopPropagation());
       this.setNum(this.num);
-      this.el.addEventListener('click', e => { e.stopPropagation(); if(editing) return; if(lastRoute){ map.panTo(this.pos); return; } select(this); });
+      this.el.addEventListener('click', e => { e.stopPropagation(); if(editing) return; if(lastRoute){ showTip(this); return; } select(this); });
       this.getPanes().overlayMouseTarget.appendChild(this.el);
     }
     draw(){
@@ -441,7 +452,27 @@ let routeLine = null, meDot = null, lastRoute = null;
 
 const fmtKm = m => m < 1000 ? `${m}m` : `${(m/1000).toFixed(1)}km`;
 
+// 配達中にピンを押したら、ピンの上に住所を出す
+let tipPin = null;
+function hideTip(){ tipPin?.el?.classList.remove('tip-on'); tipPin = null; }
+function showTip(pin){
+  if(tipPin === pin){ hideTip(); return; }
+  hideTip();
+  tipPin = pin;
+  const {address, lat, lng} = pin.data;
+  const tip = pin.el.querySelector('.tip');
+  tip.innerHTML = `<b>${pin.num ? `<i>${pin.num}</i>` : ''}<span></span></b>
+    <div class="tipact"><a class="go" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving">ここへナビ</a><button type="button">住所をコピー</button></div>`;
+  tip.querySelector('span').textContent = address;
+  tip.querySelector('button').onclick = async () => {
+    try{ await navigator.clipboard.writeText(address); toast('コピーしました'); }catch{ toast('コピーできませんでした'); }
+  };
+  pin.el.classList.add('tip-on');
+  map.panTo(pin.pos);
+}
+
 function clearRoute(){
+  hideTip();
   routeLine?.setMap(null); routeLine = null;
   meDot?.setMap(null); meDot = null;
   lastRoute = null;
@@ -534,7 +565,7 @@ function showRoute({order, legs, total, roundTrip, here}){
     li.innerHTML = `<span class="n">${i+1}</span><span class="t"></span><small>${fmtKm(Math.round(legs[i]))}</small>`;
     li.querySelector('.t').textContent = p.data.address;
     li.dataset.q = norm(p.data.address);
-    li.onclick = () => { map.panTo(p.pos); if(map.getZoom() < 17) map.setZoom(17); };
+    li.onclick = () => { if(map.getZoom() < 17) map.setZoom(17); if(tipPin !== p) showTip(p); };
     list.appendChild(li);
   });
   if(roundTrip){
