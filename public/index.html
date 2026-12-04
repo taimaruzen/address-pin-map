@@ -107,7 +107,8 @@ const MAP_STYLE = [
   {elementType:'labels.text.stroke',stylers:[{color:'#fff6df'},{weight:3}]},
   {featureType:'administrative',elementType:'geometry.stroke',stylers:[{color:'#c9c5dc'}]},
   {featureType:'administrative.land_parcel',stylers:[{visibility:'off'}]},
-  {featureType:'landscape.man_made',elementType:'geometry',stylers:[{color:'#f6e6c0'}]},
+  {featureType:'landscape.man_made',elementType:'geometry.fill',stylers:[{color:'#f8e8c2'}]},
+  {featureType:'landscape.man_made',elementType:'geometry.stroke',stylers:[{color:'#d6b874'},{weight:1.2}]},
   {featureType:'poi',stylers:[{visibility:'off'}]},
   {featureType:'poi.park',stylers:[{visibility:'on'}]},
   {featureType:'poi.park',elementType:'geometry',stylers:[{color:'#cfe8cf'}]},
@@ -215,7 +216,7 @@ $('form').addEventListener('submit', e => {
     const pin = new PinOverlay(pos, data);
     pins.push(pin);
     if(r.geometry.viewport && r.geometry.location_type === 'APPROXIMATE') map.fitBounds(r.geometry.viewport);
-    else map.setZoom(Math.max(map.getZoom(), 16));
+    else map.setZoom(Math.max(map.getZoom(), 18));
     setTimeout(() => select(pin), 30);
     $('q').blur();
   });
