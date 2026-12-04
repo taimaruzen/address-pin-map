@@ -95,7 +95,12 @@ body.delivering .sheet{opacity:0;pointer-events:none}
 .route .fold{flex:none;width:34px;height:34px;border-radius:50%;border:2px solid var(--ink);background:var(--cream);display:grid;place-items:center;cursor:pointer;box-shadow:var(--sh);transition:transform .25s}
 .route.min .fold{transform:rotate(180deg)}
 .route.min .head{border-bottom:0;padding-bottom:14px}
-.route.min ol,.route.min .foot{display:none}
+.route.min ol,.route.min .foot,.route.min .find{display:none}
+.route .find{margin:10px 14px 2px;display:flex;align-items:center;gap:8px;border:2px solid var(--ink);border-radius:999px;padding:5px 14px;background:#fff}
+.route .find input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:700 15px "Zen Maru Gothic",sans-serif;color:var(--ink);padding:4px 0}
+.route .find input::placeholder{color:rgba(43,47,122,.45)}
+.route li.hide{display:none}
+.route .empty{padding:18px 8px;text-align:center;font-weight:700;color:rgba(43,47,122,.55);display:none}
 .route .next{display:none;font-weight:700;font-size:13px;padding:0 18px 12px;margin-top:-6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .route.min .next{display:block}
 .route .head h2{font:17px "Dela Gothic One",sans-serif;flex:1}
@@ -190,6 +195,10 @@ body.listing .sheet{opacity:0;pointer-events:none}
   <div class="head" id="routeHead"><h2>配達ルート</h2><span class="sum" id="routeSum"></span>
     <button class="fold" id="routeFold" aria-label="閉じる・開く"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2b2f7a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></div>
   <div class="next" id="routeNext"></div>
+  <label class="find">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2b2f7a" stroke-width="2.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+    <input id="rq" type="search" placeholder="住所・建物名で探す" autocomplete="off">
+  </label>
   <ol id="routeList"></ol>
   <div class="foot">
     <label><input type="checkbox" id="roundTrip"> 最後に戻ってくる</label>
@@ -524,6 +533,7 @@ function showRoute({order, legs, total, roundTrip, here}){
     const li = document.createElement('li');
     li.innerHTML = `<span class="n">${i+1}</span><span class="t"></span><small>${fmtKm(Math.round(legs[i]))}</small>`;
     li.querySelector('.t').textContent = p.data.address;
+    li.dataset.q = norm(p.data.address);
     li.onclick = () => { map.panTo(p.pos); if(map.getZoom() < 17) map.setZoom(17); };
     list.appendChild(li);
   });
@@ -533,6 +543,11 @@ function showRoute({order, legs, total, roundTrip, here}){
     li.onclick = () => map.panTo(here);
     list.appendChild(li);
   }
+  const empty = document.createElement('div'); empty.className = 'empty'; empty.id = 'routeEmpty';
+  empty.textContent = '見つかりませんでした';
+  list.appendChild(empty);
+  filterRoute();
+
   // Googleマップのナビ用リンク（実際の道順は Google マップが決める。経由地はスマホだと9か所まで）
   const ll = d => `${d.lat},${d.lng}`;
   const dest = roundTrip ? here : order[order.length-1].data;
@@ -613,6 +628,19 @@ $('listBtn').onclick = openList;
 $('dlistClose').onclick = closeList;
 $('dq').addEventListener('input', renderList);
 $('routeEnd').onclick = clearRoute;
+// 配達ルートの中を検索
+function filterRoute(){
+  const q = norm($('rq').value);
+  let n = 0;
+  $('routeList').querySelectorAll('li').forEach(li => {
+    const show = !q || (li.dataset.q || '').includes(q);
+    li.classList.toggle('hide', !show);
+    if(show && li.dataset.q) n++;
+  });
+  const e = $('routeEmpty'); if(e) e.style.display = q && !n ? 'block' : 'none';
+}
+$('rq').addEventListener('input', filterRoute);
+
 // 配達ルートのパネルを たたむ／ひらく（状態は覚えておく）
 function setRouteMin(min){
   $('route').classList.toggle('min', min);
