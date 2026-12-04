@@ -453,14 +453,6 @@ function showRoute({order, legs, total, roundTrip, here}){
   meDot = new MeOverlay(new google.maps.LatLng(here.lat, here.lng));
   const path = [here, ...order.map(p => p.data)];
   if(roundTrip) path.push(here);
-  // 直線でつなぐので、点線にして「道順ではない」とわかるようにする
-  routeLine = new google.maps.Polyline({
-    map, path, strokeOpacity:0, zIndex:1,
-    icons:[
-      {icon:{path:'M 0,-1 0,1', strokeOpacity:.85, strokeColor:'#2b2f7a', strokeWeight:5, scale:3}, offset:'0', repeat:'16px'},
-      {icon:{path:google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale:3.2, strokeColor:'#2b2f7a', fillColor:'#fbe6b4', fillOpacity:1, strokeWeight:2}, offset:'50%'}
-    ]
-  });
   const b = new google.maps.LatLngBounds();
   path.forEach(pt => b.extend(pt));
   if(path.length > 1) map.fitBounds(b, {top:150, bottom:Math.round(innerHeight*0.5)+20, left:40, right:60});
