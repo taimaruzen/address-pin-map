@@ -91,7 +91,13 @@ body.sheet-open .bottombar,body.editing .bottombar,body.delivering .bottombar,bo
 .route{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translate(-50%,140%);width:min(560px,calc(100% - 28px));max-height:52vh;display:flex;flex-direction:column;background:var(--paper);border:2.5px solid var(--ink);border-radius:22px;box-shadow:var(--lift);z-index:6;transition:transform .35s cubic-bezier(.2,1.3,.4,1)}
 body.delivering .route{transform:translate(-50%,0)}
 body.delivering .sheet{opacity:0;pointer-events:none}
-.route .head{display:flex;align-items:center;gap:10px;padding:14px 18px 10px;border-bottom:2px dashed rgba(43,47,122,.2)}
+.route .head{display:flex;align-items:center;gap:10px;padding:14px 14px 10px 18px;border-bottom:2px dashed rgba(43,47,122,.2);cursor:pointer;user-select:none}
+.route .fold{flex:none;width:34px;height:34px;border-radius:50%;border:2px solid var(--ink);background:var(--cream);display:grid;place-items:center;cursor:pointer;box-shadow:var(--sh);transition:transform .25s}
+.route.min .fold{transform:rotate(180deg)}
+.route.min .head{border-bottom:0;padding-bottom:14px}
+.route.min ol,.route.min .foot{display:none}
+.route .next{display:none;font-weight:700;font-size:13px;padding:0 18px 12px;margin-top:-6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.route.min .next{display:block}
 .route .head h2{font:17px "Dela Gothic One",sans-serif;flex:1}
 .route .sum{font-weight:700;font-size:14px;background:var(--sun);border-radius:999px;padding:3px 10px;white-space:nowrap}
 .route ol{list-style:none;overflow:auto;padding:6px 10px}
@@ -181,7 +187,9 @@ body.listing .sheet{opacity:0;pointer-events:none}
 </div>
 
 <div class="route" id="route">
-  <div class="head"><h2>配達ルート</h2><span class="sum" id="routeSum"></span></div>
+  <div class="head" id="routeHead"><h2>配達ルート</h2><span class="sum" id="routeSum"></span>
+    <button class="fold" id="routeFold" aria-label="閉じる・開く"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2b2f7a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></div>
+  <div class="next" id="routeNext"></div>
   <ol id="routeList"></ol>
   <div class="foot">
     <label><input type="checkbox" id="roundTrip"> 最後に戻ってくる</label>
@@ -506,6 +514,7 @@ function showRoute({order, legs, total, roundTrip, here}){
   else map.panTo(here);
 
   $('routeSum').textContent = `直線で${fmtKm(Math.round(total))}`;
+  $('routeNext').textContent = order.length ? `次は ① ${order[0].data.address}` : '';
   const list = $('routeList'); list.innerHTML = '';
   const li0 = document.createElement('li'); li0.className = 'start';
   li0.innerHTML = '<span class="n">●</span><span class="t">現在地から出発</span><small></small>';
@@ -604,6 +613,13 @@ $('listBtn').onclick = openList;
 $('dlistClose').onclick = closeList;
 $('dq').addEventListener('input', renderList);
 $('routeEnd').onclick = clearRoute;
+// 配達ルートのパネルを たたむ／ひらく（状態は覚えておく）
+function setRouteMin(min){
+  $('route').classList.toggle('min', min);
+  try{ localStorage.setItem('pindrop.routeMin', min ? '1' : ''); }catch{}
+}
+try{ if(localStorage.getItem('pindrop.routeMin')) $('route').classList.add('min'); }catch{}
+$('routeHead').onclick = () => setRouteMin(!$('route').classList.contains('min'));
 $('roundTrip').onchange = () => {
   if(!lastRoute) return;
   showRoute(makeRoute(lastRoute.here));
