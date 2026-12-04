@@ -1,0 +1,13 @@
+{
+  "name": "address-pin-map",
+  "compatibility_date": "2026-11-01",
+  "main": "./src/index.js",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // APIキーを返す /config.js だけ Worker を通す
+    "run_worker_first": ["/config.js"]
+  }
+  // MAPS_API_KEY は Cloudflare の「設定 → 変数とシークレット」で追加する
+}
