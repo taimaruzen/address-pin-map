@@ -72,6 +72,34 @@ body.editing .editbar{transform:translate(-50%,0)}
 body.editing .top,body.editing .sheet{opacity:0;pointer-events:none}
 .top,.sheet{transition:transform .35s cubic-bezier(.2,1.3,.4,1),opacity .2s}
 
+/* ---------- 配達 ---------- */
+.deliver-btn{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:4;border:2.5px solid var(--ink);background:var(--ink);color:var(--cream);font:16px "Dela Gothic One",sans-serif;letter-spacing:.04em;padding:14px 26px;border-radius:999px;box-shadow:var(--lift);cursor:pointer;display:none;align-items:center;gap:10px}
+.deliver-btn:active{transform:translate(-50%,3px)}
+.deliver-btn.show{display:inline-flex}
+.deliver-btn[disabled]{opacity:.7;cursor:default}
+body.sheet-open .deliver-btn,body.editing .deliver-btn,body.delivering .deliver-btn{display:none}
+.pin .num{position:absolute;top:-8px;right:-10px;min-width:24px;height:24px;padding:0 6px;border-radius:999px;background:var(--ink);color:var(--cream);font:13px/24px "Dela Gothic One",sans-serif;text-align:center;border:2px solid var(--paper);display:none;animation:pop .3s cubic-bezier(.3,1.6,.5,1) both}
+.pin.numbered .num{display:block}
+.pin.numbered .body{filter:none;transform:none}
+@keyframes pop{0%{transform:scale(0)}100%{transform:none}}
+.me{position:absolute;width:22px;height:22px;transform:translate(-50%,-50%);border-radius:50%;background:var(--sky);border:4px solid var(--ink);box-shadow:0 0 0 8px rgba(43,47,122,.15)}
+.route{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translate(-50%,140%);width:min(560px,calc(100% - 28px));max-height:52vh;display:flex;flex-direction:column;background:var(--paper);border:2.5px solid var(--ink);border-radius:22px;box-shadow:var(--lift);z-index:6;transition:transform .35s cubic-bezier(.2,1.3,.4,1)}
+body.delivering .route{transform:translate(-50%,0)}
+body.delivering .sheet{opacity:0;pointer-events:none}
+.route .head{display:flex;align-items:center;gap:10px;padding:14px 18px 10px;border-bottom:2px dashed rgba(43,47,122,.2)}
+.route .head h2{font:17px "Dela Gothic One",sans-serif;flex:1}
+.route .sum{font-weight:700;font-size:14px;background:var(--sun);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.route ol{list-style:none;overflow:auto;padding:6px 10px}
+.route li{display:flex;align-items:center;gap:10px;padding:8px;border-radius:12px;cursor:pointer}
+.route li:hover{background:var(--cream)}
+.route li .n{flex:none;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--cream);font:13px/28px "Dela Gothic One",sans-serif;text-align:center}
+.route li.start .n{background:var(--sky);color:var(--ink)}
+.route li .t{flex:1;min-width:0;font-weight:700;font-size:14px;line-height:1.35;word-break:break-word}
+.route li small{flex:none;font-size:12px;color:rgba(43,47,122,.6);text-align:right}
+.route .foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 14px 14px;border-top:2px dashed rgba(43,47,122,.2)}
+.route .foot .btn.ok{background:var(--coral);color:#fff;border-color:var(--coral);box-shadow:0 3px 0 var(--coral-d)}
+.route .foot label{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px;margin-right:auto;cursor:pointer}
+
 /* ---------- お知らせ ---------- */
 .toast{position:fixed;left:50%;top:calc(max(14px,env(safe-area-inset-top)) + 110px);transform:translate(-50%,-10px);background:var(--night);color:var(--cream);font-weight:700;font-size:14px;padding:10px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:.25s;z-index:9;max-width:calc(100% - 28px);text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}
@@ -107,6 +135,18 @@ body.editing .top,body.editing .sheet{opacity:0;pointer-events:none}
     <button class="btn" id="move">位置を直す</button>
     <button class="btn del" id="del">このピンを消す</button>
     <button class="btn ghost" id="clear">全部消す<span class="count" id="count">1</span></button>
+  </div>
+</div>
+
+<button class="deliver-btn" id="deliver"><svg width="22" height="18" viewBox="0 0 26 20" fill="none" stroke="#fbe6b4" stroke-width="2.4" stroke-linejoin="round"><path d="M1.5 3h13v11h-13zM14.5 7h5l4 4v3h-9z"/><circle cx="6" cy="16" r="2.3" fill="#2b2f7a"/><circle cx="19" cy="16" r="2.3" fill="#2b2f7a"/></svg><span id="deliverLabel">配達する</span></button>
+
+<div class="route" id="route">
+  <div class="head"><h2>配達ルート</h2><span class="sum" id="routeSum"></span></div>
+  <ol id="routeList"></ol>
+  <div class="foot">
+    <label><input type="checkbox" id="roundTrip"> 最後に戻ってくる</label>
+    <a class="btn ok" id="navi" target="_blank" rel="noopener">Googleマップでナビ</a>
+    <button class="btn" id="routeEnd">終わる</button>
   </div>
 </div>
 
@@ -166,7 +206,7 @@ const DETAIL_ZOOM = 17;
 
 const PIN_SVG = `<svg width="44" height="56" viewBox="0 0 44 56"><path d="M22 54S41 35.5 41 21A19 19 0 0 0 3 21c0 14.5 19 33 19 33Z" fill="#ef5a4c" stroke="#2b2f7a" stroke-width="3"/><circle cx="22" cy="21" r="7.5" fill="#fff6df" stroke="#2b2f7a" stroke-width="3"/></svg>`;
 
-let map, geocoder, PinOverlay;
+let map, geocoder, PinOverlay, MeOverlay;
 const pins = [];
 let editing = null;
 let current = null;
@@ -210,8 +250,9 @@ window.initMap = function(){
     onAdd(){
       this.el = document.createElement('div');
       this.el.className = 'pin';
-      this.el.innerHTML = `<div class="shadow"></div><div class="body">${PIN_SVG}</div>`;
-      this.el.addEventListener('click', e => { e.stopPropagation(); if(!editing) select(this); });
+      this.el.innerHTML = `<div class="shadow"></div><div class="body">${PIN_SVG}</div><div class="num"></div>`;
+      this.setNum(this.num);
+      this.el.addEventListener('click', e => { e.stopPropagation(); if(editing) return; if(lastRoute){ map.panTo(this.pos); return; } select(this); });
       this.getPanes().overlayMouseTarget.appendChild(this.el);
     }
     draw(){
@@ -219,12 +260,29 @@ window.initMap = function(){
       if(p){ this.el.style.left = p.x + 'px'; this.el.style.top = p.y + 'px'; }
     }
     onRemove(){ this.el?.remove(); }
+    setNum(n){
+      this.num = n;
+      if(!this.el) return;
+      this.el.classList.toggle('numbered', !!n);
+      this.el.querySelector('.num').textContent = n || '';
+      this.el.style.zIndex = n ? 100 - n : '';
+    }
+  };
+
+  // 現在地の青い点
+  MeOverlay = class extends google.maps.OverlayView{
+    constructor(pos){ super(); this.pos = pos; this.setMap(map); }
+    onAdd(){ this.el = document.createElement('div'); this.el.className = 'me'; this.getPanes().overlayLayer.appendChild(this.el); }
+    draw(){ const p = this.getProjection().fromLatLngToDivPixel(this.pos); if(p){ this.el.style.left = p.x+'px'; this.el.style.top = p.y+'px'; } }
+    onRemove(){ this.el?.remove(); }
   };
 
   // 前に立てたピンを戻す
+  updateCount();
   const saved = loadSaved();
   if(saved.length){
     saved.forEach(addPin);
+    updateCount();
     if(saved.length === 1){ map.setCenter(saved[0]); map.setZoom(17); }
     else{
       const b = new google.maps.LatLngBounds();
@@ -236,6 +294,8 @@ window.initMap = function(){
 
 const STORE_KEY = 'pindrop.pins.v1';
 function savePins(){
+  clearRoute();
+  updateCount();
   try{ localStorage.setItem(STORE_KEY, JSON.stringify(pins.map(p => p.data))); }catch{}
 }
 function loadSaved(){
@@ -248,8 +308,14 @@ function addPin(data){
   return pin;
 }
 function updateCount(){
+  $('deliver').classList.toggle('show', pins.length > 0);
   $('count').textContent = pins.length;
   $('clear').style.display = pins.length > 1 ? '' : 'none';
+}
+
+function closeSheet(){
+  $('sheet').classList.remove('show');
+  document.body.classList.remove('sheet-open');
 }
 
 function select(pin){
@@ -261,6 +327,7 @@ function select(pin){
   $('open').href = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
   updateCount();
   $('sheet').classList.add('show');
+  document.body.classList.add('sheet-open');
   map.panTo(pin.pos);
 }
 
@@ -299,12 +366,152 @@ $('form').addEventListener('submit', e => {
   });
 });
 
-$('close').onclick = () => $('sheet').classList.remove('show');
+$('close').onclick = () => closeSheet();
 $('copy').onclick = async () => {
   if(!current) return;
   try{ await navigator.clipboard.writeText(current.data.address); toast('コピーしました'); }
   catch{ toast('コピーできませんでした'); }
 };
+// ===================== 配達ルート =====================
+let routeLine = null, meDot = null, lastRoute = null;
+
+function decodePolyline(str){
+  const pts = []; let i = 0, lat = 0, lng = 0;
+  while(i < str.length){
+    for(const k of [0,1]){
+      let b, shift = 0, res = 0;
+      do{ b = str.charCodeAt(i++) - 63; res |= (b & 31) << shift; shift += 5; }while(b >= 32);
+      const d = (res & 1) ? ~(res >> 1) : (res >> 1);
+      if(k === 0) lat += d; else lng += d;
+    }
+    pts.push({lat: lat/1e5, lng: lng/1e5});
+  }
+  return pts;
+}
+const fmtMin = s => { const m = Math.round(s/60); return m < 60 ? `${m}分` : `${Math.floor(m/60)}時間${m%60}分`; };
+const fmtKm = m => m < 1000 ? `${m}m` : `${(m/1000).toFixed(1)}km`;
+const secs = d => parseInt(String(d||'0').replace('s',''), 10) || 0;
+const dist2 = (a, b) => (a.lat-b.lat)**2 + ((a.lng-b.lng)*Math.cos(a.lat*Math.PI/180))**2;
+
+function clearRoute(){
+  routeLine?.setMap(null); routeLine = null;
+  meDot?.setMap(null); meDot = null;
+  lastRoute = null;
+  pins.forEach(p => p.setNum && p.setNum(null));
+  document.body.classList.remove('delivering');
+}
+
+function getHere(){
+  return new Promise((ok, ng) => {
+    if(!navigator.geolocation) return ng(new Error('nogeo'));
+    navigator.geolocation.getCurrentPosition(
+      p => ok({lat: p.coords.latitude, lng: p.coords.longitude}),
+      e => ng(e), {enableHighAccuracy:true, timeout:15000, maximumAge:30000});
+  });
+}
+
+async function makeRoute(here){
+  const roundTrip = $('roundTrip').checked;
+  const stops = pins.slice();
+  if(stops.length > (roundTrip ? 25 : 26)) throw new Error('toomany');
+  // 戻らない場合は、いちばん遠いピンを最後にして、残りの順番を Google に決めてもらう
+  let last = null, mids = stops;
+  if(!roundTrip){
+    last = stops.reduce((a, b) => dist2(here, b.data) > dist2(here, a.data) ? b : a);
+    mids = stops.filter(p => p !== last);
+  }
+  const dest = roundTrip ? here : last.data;
+  const res = await fetch('/api/route', {
+    method:'POST', headers:{'content-type':'application/json'},
+    body: JSON.stringify({origin: here, destination: {lat: dest.lat, lng: dest.lng}, stops: mids.map(p => ({lat:p.data.lat, lng:p.data.lng}))})
+  });
+  const j = await res.json().catch(() => ({}));
+  if(!res.ok || !j.routes?.length) throw Object.assign(new Error('api'), {detail: j});
+  const r = j.routes[0];
+  const idx = r.optimizedIntermediateWaypointIndex?.length ? r.optimizedIntermediateWaypointIndex : mids.map((_, i) => i);
+  const order = idx.map(i => mids[i]);
+  if(last) order.push(last);
+  return {order, route: r, roundTrip, here};
+}
+
+function showRoute({order, route, roundTrip, here}){
+  clearRoute();
+  lastRoute = {order, here, roundTrip};
+  document.body.classList.add('delivering');
+  closeSheet();
+  order.forEach((p, i) => p.setNum(i + 1));
+  meDot = new MeOverlay(new google.maps.LatLng(here.lat, here.lng));
+  const path = decodePolyline(route.polyline?.encodedPolyline || '');
+  routeLine = new google.maps.Polyline({
+    map, path, strokeColor:'#2b2f7a', strokeOpacity:.85, strokeWeight:6, zIndex:1,
+    icons:[{icon:{path:google.maps.SymbolPath.FORWARD_OPEN_ARROW, scale:2.4, strokeColor:'#fbe6b4', strokeWeight:2}, offset:'40px', repeat:'90px'}]
+  });
+  const b = new google.maps.LatLngBounds();
+  (path.length ? path : order.map(p => p.data)).forEach(pt => b.extend(pt));
+  b.extend(here);
+  map.fitBounds(b, {top:150, bottom:Math.round(innerHeight*0.5)+20, left:40, right:60});
+
+  $('routeSum').textContent = `${fmtKm(route.distanceMeters||0)}・約${fmtMin(secs(route.duration))}`;
+  const legs = route.legs || [];
+  const list = $('routeList'); list.innerHTML = '';
+  const li0 = document.createElement('li'); li0.className = 'start';
+  li0.innerHTML = '<span class="n">●</span><span class="t">現在地から出発</span><small></small>';
+  li0.onclick = () => map.panTo(here);
+  list.appendChild(li0);
+  order.forEach((p, i) => {
+    const li = document.createElement('li');
+    const leg = legs[i];
+    li.innerHTML = `<span class="n">${i+1}</span><span class="t"></span><small>${leg ? `${fmtMin(secs(leg.duration))}<br>${fmtKm(leg.distanceMeters||0)}` : ''}</small>`;
+    li.querySelector('.t').textContent = p.data.address;
+    li.onclick = () => { map.panTo(p.pos); if(map.getZoom() < 17) map.setZoom(17); };
+    list.appendChild(li);
+  });
+  if(roundTrip){
+    const leg = legs[order.length];
+    const li = document.createElement('li'); li.className = 'start';
+    li.innerHTML = `<span class="n">●</span><span class="t">現在地に戻る</span><small>${leg ? `${fmtMin(secs(leg.duration))}<br>${fmtKm(leg.distanceMeters||0)}` : ''}</small>`;
+    list.appendChild(li);
+  }
+  // Googleマップのナビ用リンク（経由地はスマホだと9か所まで）
+  const ll = d => `${d.lat},${d.lng}`;
+  const dest = roundTrip ? here : order[order.length-1].data;
+  const way = (roundTrip ? order : order.slice(0, -1)).map(p => ll(p.data));
+  const u = new URL('https://www.google.com/maps/dir/');
+  u.searchParams.set('api', '1');
+  u.searchParams.set('origin', ll(here));
+  u.searchParams.set('destination', ll(dest));
+  if(way.length) u.searchParams.set('waypoints', way.join('|'));
+  u.searchParams.set('travelmode', 'driving');
+  $('navi').href = u.toString();
+}
+
+async function startDelivery(){
+  if(!pins.length) return toast('先にピンを立ててください');
+  const btn = $('deliver');
+  btn.disabled = true; $('deliverLabel').textContent = '現在地を取得中…';
+  try{
+    const here = await getHere();
+    $('deliverLabel').textContent = 'ルートを計算中…';
+    showRoute(await makeRoute(here));
+  }catch(e){
+    console.error(e, e.detail);
+    if(e.code === 1) toast('位置情報の使用を「許可」してください');
+    else if(e.code) toast('現在地が取得できませんでした');
+    else if(e.message === 'nogeo') toast('このブラウザでは現在地が使えません');
+    else if(e.message === 'toomany') toast('一度に回れるのは25か所までです');
+    else if(e.detail?.error?.status === 'PERMISSION_DENIED') toast('Routes API を有効にしてください');
+    else toast('ルートが作れませんでした');
+  }finally{
+    btn.disabled = false; $('deliverLabel').textContent = '配達する';
+  }
+}
+$('deliver').onclick = startDelivery;
+$('routeEnd').onclick = clearRoute;
+$('roundTrip').onchange = async () => {
+  if(!lastRoute) return;
+  try{ showRoute(await makeRoute(lastRoute.here)); }catch(e){ console.error(e); toast('ルートが作れませんでした'); }
+};
+
 $('cpinSvg').innerHTML = PIN_SVG;
 function endEdit(){
   editing.el.style.display = '';
@@ -339,7 +546,7 @@ $('del').onclick = () => {
   current = null;
   savePins();
   pins.forEach(p => p.el?.classList.remove('old'));
-  $('sheet').classList.remove('show');
+  closeSheet();
   toast('ピンを消しました');
 };
 $('clear').onclick = () => {
@@ -347,7 +554,7 @@ $('clear').onclick = () => {
   pins.splice(0).forEach(p => p.setMap(null));
   current = null;
   savePins();
-  $('sheet').classList.remove('show');
+  closeSheet();
 };
 
 loadMaps();
